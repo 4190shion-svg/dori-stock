@@ -1,0 +1,291 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dori Stock</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0f172a;color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+header{padding:24px;background:#111827;border-bottom:1px solid #334155}
+header h1{margin:0;color:#34d399;font-size:28px}
+small{color:#94a3b8}
+main{max-width:800px;margin:auto;padding:16px}
+.card{background:#1e293b;padding:18px;border-radius:16px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.metric{background:#0f172a;padding:14px;border-radius:12px}
+.metric strong{display:block;font-size:24px;margin-top:8px}
+h2{font-size:18px;margin-top:0}
+label{display:block;color:#cbd5e1;font-size:14px;margin-top:12px}
+input,select{width:100%;padding:12px;margin-top:6px;border:1px solid #475569;border-radius:9px;background:#0f172a;color:white;font-size:16px}
+button{width:100%;padding:13px;border:0;border-radius:10px;background:#34d399;color:#052e25;font-weight:bold;font-size:15px;margin-top:12px;cursor:pointer}
+.secondary{background:#334155;color:white}
+.danger{background:#7f1d1d;color:white}
+.profit{color:#34d399;font-size:30px;font-weight:bold}
+progress{width:100%;height:15px;accent-color:#34d399}
+.item{padding:14px 0;border-bottom:1px solid #475569;overflow-wrap:anywhere}
+nav{display:flex;gap:6px;position:sticky;top:0;background:#0f172a;padding:8px;z-index:5}
+nav button{margin:0;padding:12px 4px;font-size:12px;background:#334155;color:white}
+section[hidden]{display:none}
+footer{text-align:center;padding:24px;color:#94a3b8;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+<h1>Dori Stock</h1>
+<small>統合型転売支援システム Ver.1.0</small>
+</header>
+<nav>
+<button onclick="show('home')">ホーム</button>
+<button onclick="show('calc')">利益計算</button>
+<button onclick="show('stock')">在庫管理</button>
+<button onclick="show('settings')">設定</button>
+</nav>
+<main>
+
+<section id="home">
+<div class="card">
+<h2>ダッシュボード</h2>
+<small id="month"></small>
+<div class="grid">
+<div class="metric">今月の売上<strong id="sales">¥0</strong></div>
+<div class="metric">今月の利益<strong id="profits">¥0</strong></div>
+<div class="metric">在庫数<strong id="count">0</strong></div>
+<div class="metric">今月の販売数<strong id="sold">0</strong></div>
+</div>
+</div>
+<div class="card">
+<h2>月間利益目標</h2>
+<div class="profit" id="goalText">0%</div>
+<progress id="goalBar" value="0" max="100"></progress>
+<p id="goalDetail"></p>
+</div>
+</section>
+
+<section id="calc" hidden>
+<div class="card">
+<h2>利益シミュレーター</h2>
+<label>販売価格（円）</label>
+<input id="price" type="number" min="0" value="999">
+<label>仕入れ価格（円）</label>
+<input id="cost" type="number" min="0" value="95">
+<label>送料（円）</label>
+<input id="shipping" type="number" min="0" value="210">
+<label>梱包資材費（円）</label>
+<input id="packing" type="number" min="0" value="20">
+<label>販売手数料（%）</label>
+<input id="rate" type="number" min="0" max="100" value="10">
+<button onclick="calculate()">利益を計算</button>
+<p>予想利益</p>
+<div class="profit" id="result">¥0</div>
+<p id="details"></p>
+</div>
+</section>
+
+<section id="stock" hidden>
+<div class="card">
+<h2>商品登録</h2>
+<label>商品名</label>
+<input id="name" placeholder="商品名を入力">
+<label>カテゴリー</label>
+<select id="category">
+<option>レディース古着</option>
+<option>メンズ古着</option>
+<option>ゲーム</option>
+<option>グッズ</option>
+<option>その他</option>
+</select>
+<label>仕入れ価格（円）</label>
+<input id="buy" type="number" min="0" value="95">
+<label>予定販売価格（円）</label>
+<input id="sell" type="number" min="0" value="999">
+<button onclick="addItem()">在庫に追加</button>
+</div>
+<div class="card">
+<h2>商品一覧</h2>
+<div id="items"></div>
+</div>
+</section>
+
+<section id="settings" hidden>
+<div class="card">
+<h2>目標設定</h2>
+<label>月間利益目標（円）</label>
+<input id="target" type="number" min="1" value="50000">
+<button onclick="saveGoal()">目標を保存</button>
+</div>
+<div class="card">
+<h2>バックアップ</h2>
+<button onclick="backup()">データをダウンロード</button>
+<label>バックアップから復元</label>
+<input id="restoreFile" type="file" accept=".json,application/json">
+<button class="secondary" onclick="restore()">データを復元</button>
+<small>データは使用中のブラウザに保存されます。</small>
+</div>
+</section>
+
+</main>
+<footer>Dori Stock Ver.1.0</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+let items=[];
+let goal=50000;
+try{
+items=JSON.parse(localStorage.getItem('doriItems')||'[]');
+goal=Number(localStorage.getItem('doriGoal'))||50000;
+}catch(e){alert('保存データを読み込めませんでした');}
+
+const yen=n=>'¥'+Number(n).toLocaleString('ja-JP');
+const valid=n=>Number.isFinite(n)&&n>=0;
+const num=id=>Number($(id).value);
+const fee=(p,r)=>Math.floor(p*r/100);
+
+function save(){
+try{
+localStorage.setItem('doriItems',JSON.stringify(items));
+localStorage.setItem('doriGoal',String(goal));
+}catch(e){alert('保存できませんでした。バックアップしてください。');}
+render();
+}
+
+function show(id){
+document.querySelectorAll('main section').forEach(s=>s.hidden=s.id!==id);
+render();
+}
+
+function calculate(){
+let p=num('price'),c=num('cost'),s=num('shipping'),b=num('packing'),r=num('rate');
+if(![p,c,s,b,r].every(valid)||r>100)return alert('入力金額を確認してください');
+let f=fee(p,r),profit=p-c-s-b-f;
+$('result').textContent=yen(profit);
+$('result').style.color=profit<0?'#f87171':'#34d399';
+$('details').textContent='手数料 '+yen(f)+' ／ 利益率 '+(p?profit/p*100:0).toFixed(1)+'%';
+}
+
+function addItem(){
+let name=$('name').value.trim(),buy=num('buy'),sell=num('sell');
+if(!name||!valid(buy)||!valid(sell))return alert('商品情報を確認してください');
+items.push({name,category:$('category').value,buy,sell,status:'stock'});
+$('name').value='';
+save();
+}
+
+function sellItem(i){
+let x=items[i];
+let p=prompt('実際の販売価格',x.sell);
+if(p===null)return;
+let s=prompt('送料',210);
+if(s===null)return;
+let b=prompt('梱包資材費',20);
+if(b===null)return;
+let r=prompt('販売手数料（%）',10);
+if(r===null)return;
+if([p,s,b,r].some(v=>v.trim()===''||!valid(Number(v)))||Number(r)>100)return alert('金額を確認してください');
+p=Number(p);s=Number(s);b=Number(b);r=Number(r);
+x.sell=p;
+x.shipping=s;
+x.packing=b;
+x.rate=r;
+x.profit=p-x.buy-s-b-fee(p,r);
+x.status='sold';
+x.soldAt=new Date().toISOString();
+save();
+}
+
+function removeItem(i){
+if(confirm('この商品記録を削除しますか？')){
+items.splice(i,1);
+save();
+}
+}
+
+function render(){
+let now=new Date();
+let sold=items.filter(x=>{
+if(x.status!=='sold')return false;
+let d=new Date(x.soldAt);
+return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth();
+});
+let sales=sold.reduce((a,x)=>a+x.sell,0);
+let profit=sold.reduce((a,x)=>a+x.profit,0);
+$('month').textContent=now.getFullYear()+'年'+(now.getMonth()+1)+'月';
+$('sales').textContent=yen(sales);
+$('profits').textContent=yen(profit);
+$('count').textContent=items.filter(x=>x.status==='stock').length+'点';
+$('sold').textContent=sold.length+'点';
+let percent=profit/goal*100;
+$('goalText').textContent=percent.toFixed(1)+'%';
+$('goalBar').value=Math.max(0,Math.min(100,percent));
+$('goalDetail').textContent=yen(profit)+' / '+yen(goal);
+let list=$('items');
+list.replaceChildren();
+if(!items.length)list.textContent='登録された商品はありません';
+items.forEach((x,i)=>{
+let div=document.createElement('div');
+div.className='item';
+let title=document.createElement('strong');
+title.textContent=x.name;
+div.append(title);
+let info=document.createElement('p');
+info.textContent=x.category+' ／ 原価 '+yen(x.buy)+' ／ 販売価格 '+yen(x.sell);
+div.append(info);
+let status=document.createElement('small');
+status.textContent=x.status==='sold'?'販売済み・利益 '+yen(x.profit):'在庫あり';
+div.append(status);
+if(x.status==='stock'){
+let btn=document.createElement('button');
+btn.textContent='販売済みにする';
+btn.onclick=()=>sellItem(i);
+div.append(btn);
+}
+let del=document.createElement('button');
+del.className='danger';
+del.textContent='削除';
+del.onclick=()=>removeItem(i);
+div.append(del);
+list.append(div);
+});
+}
+
+function saveGoal(){
+let n=num('target');
+if(!Number.isFinite(n)||n<=0)return alert('目標金額を確認してください');
+goal=n;
+save();
+alert('目標を保存しました');
+}
+
+function backup(){
+let blob=new Blob([JSON.stringify({items,goal},null,2)],{type:'application/json'});
+let url=URL.createObjectURL(blob);
+let a=document.createElement('a');
+a.href=url;
+a.download='dori-stock-backup.json';
+a.click();
+setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+async function restore(){
+let file=$('restoreFile').files[0];
+if(!file)return alert('ファイルを選択してください');
+try{
+let data=JSON.parse(await file.text());
+if(!Array.isArray(data.items)||!Number.isFinite(data.goal)||data.goal<=0)throw Error();
+if(!data.items.every(x=>x&&typeof x.name==='string'&&typeof x.category==='string'&&valid(x.buy)&&valid(x.sell)&&(x.status==='stock'||(x.status==='sold'&&Number.isFinite(x.profit)&&Number.isFinite(Date.parse(x.soldAt))))))throw Error();
+if(!confirm('現在のデータを上書きしますか？'))return;
+items=data.items;
+goal=data.goal;
+$('target').value=goal;
+save();
+alert('復元しました');
+}catch(e){alert('バックアップファイルを確認してください');}
+}
+
+$('target').value=goal;
+calculate();
+render();
+</script>
+</body>
+</html>
